@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Ищет build.gradle (в корне или во вложенной папке) и определяет версию проекта:
+      # ForgeGradle 2 (1.12.2) -> Java 8 + Gradle 4.9, иначе (1.20.1) -> Java 17 + Gradle 8.1.1
+      - name: Detect project
+        id: detect
+        run: |
+          echo "Содержимое репозитория:"
+          ls -la
+          GRADLE_FILE=$(find . -maxdepth 3 -name build.gradle | head -n 1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "::error::build.gradle не найден. Залейте содержимое папки проекта в корень репозитория."
+            exit 1
+          fi
+          echo "Найден: $GRADLE_FILE"
+          echo "dir=$(dirname "$GRADLE_FILE")" >> "$GITHUB_OUTPUT"
+          if grep -q "net.minecraftforge.gradle.forge" "$GRADLE_FILE"; then
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "legacy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ---------- 1.12.2 ----------
+      - uses: actions/setup-java@v5
+        if: steps.detect.outputs.legacy == 'true'
+        with:
+          distribution: temurin
+          java-version: 8
+
+      - name: Install Gradle 4.9
+        if: steps.detect.outputs.legacy == 'true'
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip
+          unzip -q gradle-4.9-bin.zip -d "$HOME"
+          echo "$HOME/gradle-4.9/bin" >> "$GITHUB_PATH"
+
+      # ---------- 1.20.1 ----------
+      - uses: actions/setup-java@v5
+        if: steps.detect.outputs.legacy == 'false'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.detect.outputs.legacy == 'false'
+        with:
+          gradle-version: 8.1.1
+
+      # ---------- сборка ----------
+      - name: Build (1.12.2)
+        if: steps.detect.outputs.legacy == 'true'
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: gradle setupCIWorkspace build --no-daemon --stacktrace
+
+      - name: Build (1.20.1)
+        if: steps.detect.outputs.legacy == 'false'
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: gradle build --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gamepadmod
+          path: ${{ steps.detect.outputs.dir }}/build/libs/*.jar
