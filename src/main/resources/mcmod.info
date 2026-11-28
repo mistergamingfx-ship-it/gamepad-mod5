@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "gamepadmod",
+    "name": "Gamepad Support",
+    "description": "Play Minecraft with a gamepad / joystick instead of keyboard and mouse.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "authorList": ["you"]
+  }
+]
